@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import urllib.request
 
-username = 'yxzroot'
+username = os.environ.get('GITHUB_REPOSITORY_OWNER', 'ethguard')
 now = dt.datetime.now(dt.timezone.utc)
 start = (now - dt.timedelta(days=30)).replace(hour=0, minute=0, second=0, microsecond=0)
 query = '''query($login:String!,$from:DateTime!,$to:DateTime!){
@@ -21,8 +21,12 @@ request = urllib.request.Request('https://api.github.com/graphql',
 with urllib.request.urlopen(request, timeout=30) as response:
     data = json.load(response)
 if data.get('errors'):
-    raise RuntimeError('GitHub rejected the contribution query')
-calendar = data['data']['user']['contributionsCollection']['contributionCalendar']
+    details = '; '.join(error.get('message', 'Unknown GraphQL error') for error in data['errors'])
+    raise RuntimeError(f'GitHub rejected the contribution query for {username}: {details}')
+user = (data.get('data') or {}).get('user')
+if user is None:
+    raise RuntimeError(f'GitHub account {username!r} was not found')
+calendar = user['contributionsCollection']['contributionCalendar']
 days = [d for w in calendar['weeks'] for d in w['contributionDays']
         if start.date().isoformat() <= d['date'] <= now.date().isoformat()]
 if not days:
